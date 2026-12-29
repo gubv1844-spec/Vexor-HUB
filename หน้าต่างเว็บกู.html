@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<title>แผงควบคุมผู้พัฒนาของ Vexor</title>
+<style>
+  * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; }
+  body { margin:0; background:#0a0e1a; color:#e0e6f5; }
+  #login { display:flex; align-items:center; justify-content:center; min-height:100vh; }
+  .card { background:#131a2e; border:1px solid #1f2a44; border-radius:12px; padding:24px; }
+  #login .card { max-width:420px; width:100%; }
+  h1 { margin:0 0 16px; font-size:20px; color:#6c8cff; }
+  input, button { width:100%; padding:10px 12px; margin-bottom:10px;
+    border-radius:8px; border:1px solid #2a3550; background:#0f1524; color:#e0e6f5; }
+  button { background:#3b5bdb; border:none; cursor:pointer; font-weight:600; }
+  button:hover { background:#4c6ef5; }
+  #panel { display:none; padding:24px; max-width:1200px; margin:0 auto; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  table { width:100%; border-collapse:collapse; margin-top:10px; }
+  th, td { padding:8px; text-align:left; border-bottom:1px solid #1f2a44; font-size:13px; }
+  th { color:#6c8cff; }
+  .key { font-family:monospace; color:#5cffb0; }
+  .stat { background:#131a2e; border:1px solid #1f2a44; padding:12px; border-radius:8px; margin-bottom:8px; }
+  .badge { display:inline-block; padding:2px 8px; border-radius:4px; font-size:11px; }
+  .badge.ok  { background:#1a3a2a; color:#5cffb0; }
+  .badge.no  { background:#3a1a1a; color:#ff6b6b; }
+  .badge.exp { background:#3a3a1a; color:#ffd93d; }
+</style>
+</head>
+<body>
+
+<!-- ============ หน้าล็อกอิน ============ -->
+<div id="login">
+  <div class="card">
+    <h1>🔐 แผงควบคุมผู้พัฒนาของ Vexor</h1>
+    <input id="u" placeholder="Username">
+    <input id="p" type="password" placeholder="Password">
+    <button onclick="doLogin()">เข้าสู่ระบบ</button>
+    <p id="err" style="color:#ff6b6b;margin:0;"></p>
+  </div>
+</div>
+
+<!-- ============ แผงควบคุม ============ -->
+<div id="panel">
+  <h1>📊 แผงควบคุมผู้พัฒนาของ Vexor</h1>
+
+  <div class="grid">
+    <div class="card">
+      <h2>🔑 สร้างคีย์</h2>
+      <input id="days"  type="number" placeholder="จำนวนวัน" value="7">
+      <input id="count" type="number" placeholder="จำนวนคีย์" value="1">
+      <button onclick="createKeys()">สร้างคีย์</button>
+      <div id="created" style="margin-top:8px;"></div>
+    </div>
+
+    <div class="card">
+      <h2>🌐 สถิติสด</h2>
+      <div class="stat">👥 ผู้ใช้ที่รันสคริป: <b id="userCount">0</b></div>
+      <div class="stat">🌐 IP ที่รัน: <b id="ipCount">0</b></div>
+      <div id="ipList" style="margin-top:10px;font-size:12px;"></div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:16px;">
+    <h2>📋 รายการคีย์ทั้งหมด</h2>
+    <button onclick="loadKeys()" style="width:auto;padding:6px 12px;">รีเฟรช</button>
+    <table>
+      <thead>
+        <tr><th>คีย์</th><th>สถานะ</th><th>IP ที่ล็อก</th><th>เวลาที่เหลือ</th><th>สร้างเมื่อ</th></tr>
+      </thead>
+      <tbody id="keyRows"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+let token = '';
+const origFetch = window.fetch;
+window.fetch = (url, opts = {}) => {
+  opts.headers = { ...opts.headers, 'Authorization': token };
+  return origFetch(url, opts);
+};
+
+async function doLogin() {
+  const r = await origFetch('/api/login', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({username: u.value, password: p.value})
+  });
+  const d = await r.json();
+  if (d.ok) {
+    token = d.token;
+    login.style.display = 'none';
+    panel.style.display = 'block';
+    loadKeys(); loadStats();
+    setInterval(loadStats, 3000);
+    setInterval(loadKeys, 10000);
+  } else {
+    err.textContent = 'ชื่อหรือรหัสผ่านไม่ถูกต้อง';
+  }
+}
+
+async function createKeys() {
+  const r = await fetch('/api/keys/create', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({days:+days.value, count:+count.value})
+  });
+  const d = await r.json();
+  if (d.ok) {
+    created.innerHTML = '✅ สร้างแล้ว:<br>' +
+      d.keys.map(k => '<span class="key">'+k+'</span>').join('<br>');
+    loadKeys();
+  }
+}
+
+function fmtTime(ms) {
+  if (ms == null) return '-';
+  if (ms <= 0) return 'หมดอายุ';
+  const s = Math.floor(ms/1000);
+  return `${Math.floor(s/86400)}วัน ${Math.floor((s%86400)/3600)}ชม. ${Math.floor((s%3600)/60)}นาที`;
+}
+
+async function loadKeys() {
+  const r = await fetch('/api/keys');
+  const d = await r.json();
+  if (!d.ok) return;
+  keyRows.innerHTML = d.keys.map(k => {
+    let b = '<span class="badge no">ยังไม่ใช้</span>';
+    if (k.activated && k.remainingMs > 0)  b = '<span class="badge ok">ใช้งาน</span>';
+    else if (k.activated)                  b = '<span class="badge exp">หมดอายุ</span>';
+    return `<tr>
+      <td class="key">${k.key}</td><td>${b}</td>
+      <td>${k.lockedIp || '-'}</td>
+      <td>${fmtTime(k.remainingMs)}</td>
+      <td>${new Date(k.createdAt).toLocaleString('th-TH')}</td>
+    </tr>`;
+  }).join('');
+}
+
+async function loadStats() {
+  const r = await fetch('/api/stats');
+  const d = await r.json();
+  if (!d.ok) return;
+  userCount.textContent = d.totalUsers;
+  ipCount.textContent   = d.activeIps.length;
+  ipList.innerHTML = d.activeIps.map(ip =>
+    `🌐 ${ip.ip} <span style="color:#5cffb0">●</span> (${ip.count} ครั้ง)`
+  ).join('<br>') || '<span style="color:#666">ไม่มีผู้ใช้</span>';
+}
+
+p.addEventListener('keypress', e => { if (e.key === 'Enter') doLogin(); });
+</script>
+</body>
+</html>
