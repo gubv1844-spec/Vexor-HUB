@@ -1,0 +1,17 @@
+{
+  "keys": [
+    {
+      "key": "VX-AB12CD34-EF56GH78",
+      "days": 7,
+      "createdAt": 1735000000000,
+      "activated": true,
+      "activatedAt": 1735000100000,
+      "expiresAt": 1735604800000,
+      "lockedIp": "203.150.1.23",
+      "ipHistory": ["203.150.1.23"]
+    }
+  ],
+  "ips": {
+    "203.150.1.23": { "lastSeen": 1735000200000, "count": 15 }
+  }
+}
